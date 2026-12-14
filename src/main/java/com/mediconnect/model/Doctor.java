@@ -40,6 +40,7 @@ public class Doctor {
     private String bio;
 
     @Column(nullable = false)
+    @Builder.Default
     private Boolean available = true;
 
     @Column(name = "consultation_fee")

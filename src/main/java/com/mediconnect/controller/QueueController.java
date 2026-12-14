@@ -1,44 +1,51 @@
 package com.mediconnect.controller;
 
 import com.mediconnect.model.Appointment;
+import com.mediconnect.model.Doctor;
+import com.mediconnect.model.Patient;
 import com.mediconnect.model.Queue;
 import com.mediconnect.repository.AppointmentRepository;
+import com.mediconnect.repository.DoctorRepository;
+import com.mediconnect.repository.PatientRepository;
 import com.mediconnect.repository.QueueRepository;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/queue")
-@CrossOrigin(origins = "http://localhost:5173")
+@RequiredArgsConstructor
 public class QueueController {
 
-    @Autowired
-    private QueueRepository queueRepository;
-
-    @Autowired
-    private AppointmentRepository appointmentRepository;
+    private final QueueRepository queueRepository;
+    private final AppointmentRepository appointmentRepository;
+    private final PatientRepository patientRepository;
+    private final DoctorRepository doctorRepository;
 
     // ─── Get today's full queue ───────────────────────────────
     @GetMapping("/today")
-    public ResponseEntity<?> getTodayQueue() {
+    public ResponseEntity<List<Queue>> getTodayQueue() {
         List<Queue> queues = queueRepository.findByQueueDateOrderByTokenNumberAsc(LocalDate.now());
         return ResponseEntity.ok(queues);
     }
 
     // ─── Get today's queue for a specific doctor ──────────────
     @GetMapping("/today/doctor/{doctorId}")
-    public ResponseEntity<?> getDoctorQueue(@PathVariable Long doctorId) {
+    public ResponseEntity<List<Queue>> getDoctorQueue(@PathVariable Long doctorId) {
         List<Queue> queues = queueRepository.findByDoctorIdAndQueueDateOrderByTokenNumberAsc(doctorId, LocalDate.now());
         return ResponseEntity.ok(queues);
     }
 
-    // ─── Generate queue from today's confirmed appointments ───
+    // ─── Generate queue from today's appointments ─────────────
     @PostMapping("/generate")
     public ResponseEntity<?> generateQueue(@RequestParam Long doctorId) {
         LocalDate today = LocalDate.now();
@@ -46,10 +53,11 @@ public class QueueController {
                 .findByDoctorIdAndAppointmentDateOrderByAppointmentTimeAsc(doctorId, today);
 
         if (appointments.isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "No appointments found for today"));
+            return ResponseEntity.badRequest().body(Map.of("message", "No appointments found for this doctor today"));
         }
 
         int tokenCounter = queueRepository.findMaxTokenByDoctorIdAndDate(doctorId, today).orElse(0);
+        int added = 0;
 
         for (Appointment appt : appointments) {
             if (appt.getStatus() == Appointment.Status.CANCELLED) continue;
@@ -70,9 +78,39 @@ public class QueueController {
                     .status(Queue.QueueStatus.WAITING)
                     .build();
             queueRepository.save(q);
+            added++;
         }
 
-        return ResponseEntity.ok(Map.of("message", "Queue generated successfully"));
+        if (added == 0) {
+            return ResponseEntity.ok(Map.of("message", "All today's active appointments are already in the queue", "added", 0));
+        }
+
+        return ResponseEntity.ok(Map.of("message", "Added " + added + " patient(s) to today's queue", "added", added));
+    }
+
+    // ─── Issue a walk-in token ────────────────────────────────
+    @PostMapping("/walk-in")
+    public ResponseEntity<?> addWalkIn(@RequestParam Long doctorId, @RequestParam Long patientId) {
+        LocalDate today = LocalDate.now();
+        Doctor doctor = doctorRepository.findById(doctorId)
+                .orElseThrow(() -> new RuntimeException("Doctor not found"));
+        Patient patient = patientRepository.findById(patientId)
+                .orElseThrow(() -> new RuntimeException("Patient not found"));
+
+        int nextToken = queueRepository.findMaxTokenByDoctorIdAndDate(doctorId, today).orElse(0) + 1;
+        Queue q = Queue.builder()
+                .tokenNumber(nextToken)
+                .patientId(patient.getId())
+                .patientName(patient.getFullName())
+                .doctorId(doctor.getId())
+                .doctorName(doctor.getFullName())
+                .specialty(doctor.getSpecialty())
+                .appointmentTime("Walk-in • " + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")))
+                .queueDate(today)
+                .status(Queue.QueueStatus.WAITING)
+                .build();
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(queueRepository.save(q));
     }
 
     // ─── Call next patient ────────────────────────────────────
@@ -80,7 +118,6 @@ public class QueueController {
     public ResponseEntity<?> callNext(@RequestParam Long doctorId) {
         LocalDate today = LocalDate.now();
 
-        // Mark current serving as DONE
         Optional<Queue> current = queueRepository.findByDoctorIdAndQueueDateAndStatus(
                 doctorId, today, Queue.QueueStatus.SERVING);
         current.ifPresent(q -> {
@@ -88,20 +125,29 @@ public class QueueController {
             queueRepository.save(q);
         });
 
-        // Get next WAITING
         List<Queue> waiting = queueRepository.findByDoctorIdAndQueueDateOrderByTokenNumberAsc(doctorId, today);
         Optional<Queue> next = waiting.stream()
                 .filter(q -> q.getStatus() == Queue.QueueStatus.WAITING)
                 .findFirst();
 
         if (next.isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "No patients waiting"));
+            return ResponseEntity.badRequest().body(Map.of("message", "No patients waiting in queue"));
         }
 
         next.get().setStatus(Queue.QueueStatus.SERVING);
         queueRepository.save(next.get());
 
         return ResponseEntity.ok(next.get());
+    }
+
+    // ─── Recall a skipped patient back to waiting ─────────────
+    @PostMapping("/{id}/recall")
+    public ResponseEntity<?> recall(@PathVariable Long id) {
+        return queueRepository.findById(id).map(q -> {
+            q.setStatus(Queue.QueueStatus.WAITING);
+            queueRepository.save(q);
+            return ResponseEntity.ok(Map.of("message", "Patient returned to waiting queue"));
+        }).orElse(ResponseEntity.notFound().build());
     }
 
     // ─── Complete current patient ─────────────────────────────
@@ -126,6 +172,7 @@ public class QueueController {
 
     // ─── Reset queue for a doctor today ──────────────────────
     @DeleteMapping("/reset")
+    @Transactional
     public ResponseEntity<?> reset(@RequestParam Long doctorId) {
         queueRepository.deleteByDoctorIdAndQueueDate(doctorId, LocalDate.now());
         return ResponseEntity.ok(Map.of("message", "Queue reset successfully"));

@@ -25,3 +25,4 @@ dist-ssr
 
 # Secrets
 src/main/resources/application.properties
+.env

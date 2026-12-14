@@ -11,7 +11,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/doctors")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "http://localhost:3000")
 public class DoctorController {
 
     private final DoctorService doctorService;
@@ -45,32 +44,19 @@ public class DoctorController {
 
     @PostMapping
     public ResponseEntity<Doctor> createDoctor(@RequestBody Doctor doctor) {
-        try {
-            Doctor created = doctorService.createDoctor(doctor);
-            return ResponseEntity.status(HttpStatus.CREATED).body(created);
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().build();
-        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(doctorService.createDoctor(doctor));
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<Doctor> updateDoctor(
             @PathVariable Long id,
             @RequestBody Doctor doctor) {
-        try {
-            return ResponseEntity.ok(doctorService.updateDoctor(id, doctor));
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        return ResponseEntity.ok(doctorService.updateDoctor(id, doctor));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteDoctor(@PathVariable Long id) {
-        try {
-            doctorService.deleteDoctor(id);
-            return ResponseEntity.noContent().build();
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        doctorService.deleteDoctor(id);
+        return ResponseEntity.noContent().build();
     }
 }

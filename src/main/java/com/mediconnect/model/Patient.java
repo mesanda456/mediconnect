@@ -43,6 +43,9 @@ public class Patient {
     @Column(name = "emergency_contact")
     private String emergencyContact;
 
+    @Column(columnDefinition = "TEXT")
+    private String allergies;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 

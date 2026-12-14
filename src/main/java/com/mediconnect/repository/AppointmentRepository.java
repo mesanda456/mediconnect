@@ -15,7 +15,12 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     List<Appointment> findByStatus(Appointment.Status status);
     List<Appointment> findByAppointmentDate(LocalDate date);
     List<Appointment> findByDoctorIdAndAppointmentDate(Long doctorId, LocalDate date);
-    boolean existsByDoctorIdAndAppointmentDateAndAppointmentTime(
-            Long doctorId, LocalDate date, LocalTime time
+    boolean existsByDoctorIdAndAppointmentDateAndAppointmentTimeAndStatusNot(
+            Long doctorId, LocalDate date, LocalTime time, Appointment.Status status
     );
+    boolean existsByDoctorIdAndAppointmentDateAndAppointmentTimeAndStatusNotAndIdNot(
+            Long doctorId, LocalDate date, LocalTime time, Appointment.Status status, Long id
+    );
+    boolean existsByPatientId(Long patientId);
+    boolean existsByDoctorId(Long doctorId);
 }

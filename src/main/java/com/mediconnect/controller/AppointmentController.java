@@ -13,7 +13,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/appointments")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "http://localhost:3000")
 public class AppointmentController {
 
     private final AppointmentService appointmentService;
@@ -48,42 +47,32 @@ public class AppointmentController {
 
     @PostMapping
     public ResponseEntity<Appointment> createAppointment(@RequestBody Appointment appointment) {
-        try {
-            Appointment created = appointmentService.createAppointment(appointment);
-            return ResponseEntity.status(HttpStatus.CREATED).body(created);
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().build();
-        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(appointmentService.createAppointment(appointment));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<Appointment> updateAppointment(
+            @PathVariable Long id,
+            @RequestBody Appointment appointment) {
+        return ResponseEntity.ok(appointmentService.updateAppointment(id, appointment));
     }
 
     @PatchMapping("/{id}/status")
     public ResponseEntity<Appointment> updateStatus(
             @PathVariable Long id,
             @RequestParam Appointment.Status status) {
-        try {
-            return ResponseEntity.ok(appointmentService.updateStatus(id, status));
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        return ResponseEntity.ok(appointmentService.updateStatus(id, status));
     }
 
     @PatchMapping("/{id}/cancel")
     public ResponseEntity<Void> cancelAppointment(@PathVariable Long id) {
-        try {
-            appointmentService.cancelAppointment(id);
-            return ResponseEntity.ok().build();
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        appointmentService.cancelAppointment(id);
+        return ResponseEntity.ok().build();
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteAppointment(@PathVariable Long id) {
-        try {
-            appointmentService.deleteAppointment(id);
-            return ResponseEntity.noContent().build();
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        appointmentService.deleteAppointment(id);
+        return ResponseEntity.noContent().build();
     }
 }
